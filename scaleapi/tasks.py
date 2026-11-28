@@ -47,6 +47,7 @@ class TaskReviewStatus(Enum):
     Commented = "commented"
     Rejected = "rejected"
     Pending = "pending"
+    Skipped = "skipped"
 
 
 class TaskStatus(Enum):
