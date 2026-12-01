@@ -5,15 +5,18 @@ import scaleapi
 from scaleapi.api import Api
 from scaleapi.audits import (
     Audit,
+    AuditResult,
     ErrorCategory,
     FeedbackItem,
     Scope,
     Severity,
     build_fixless_audit_payload,
+    build_standard_audit_payload,
 )
 from scaleapi.tasks import Task
 
 RESPONSE_URL = "https://scaleapi-results.s3.amazonaws.com/annotations.json"
+FIX_URL = "https://example.com/fixed_annotations.json"
 
 
 def test_scope_frames():
@@ -159,3 +162,54 @@ def test_api_treats_201_as_success():
     created.json.return_value = {"id": "audit_1"}
     with mock.patch.object(Api, "_http_request", return_value=created):
         assert api.put_request("audits", body={}) == {"id": "audit_1"}
+
+
+def test_build_standard_payload():
+    assert build_standard_audit_payload("t1", RESPONSE_URL, AuditResult.Rejected) == {
+        "type": "standard",
+        "result": "rejected",
+        "task_id": "t1",
+        "target_response_url": RESPONSE_URL,
+    }
+    payload = build_standard_audit_payload(
+        "t1",
+        RESPONSE_URL,
+        AuditResult.Fixed,
+        fix_response_url=FIX_URL,
+        metadata={"k": "v"},
+    )
+    assert payload["result"] == "fixed"
+    assert payload["fix_response_url"] == FIX_URL
+    assert payload["metadata"] == {"k": "v"}
+    assert "comments" not in payload
+
+
+def test_client_create_standard_audit_sends_put():
+    client = scaleapi.ScaleClient("test_dummy", "pytest")
+    with mock.patch.object(
+        client.api, "put_request", return_value={"id": "audit_1", "type": "standard"}
+    ) as put:
+        audit = client.create_standard_audit(
+            "t1", RESPONSE_URL, AuditResult.Fixed, fix_response_url=FIX_URL
+        )
+    put.assert_called_once_with(
+        "audits",
+        body={
+            "type": "standard",
+            "result": "fixed",
+            "task_id": "t1",
+            "target_response_url": RESPONSE_URL,
+            "fix_response_url": FIX_URL,
+        },
+    )
+    assert audit.id == "audit_1"
+    assert audit.type == "standard"
+
+
+def test_task_create_standard_audit_forwards_to_client():
+    client = mock.Mock()
+    task = Task({"task_id": "t1"}, client)
+    task.create_standard_audit(RESPONSE_URL, AuditResult.Accepted, comments="ok")
+    client.create_standard_audit.assert_called_once_with(
+        "t1", RESPONSE_URL, AuditResult.Accepted, comments="ok"
+    )

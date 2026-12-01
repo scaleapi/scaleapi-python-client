@@ -6,10 +6,11 @@ Frames = Union[int, Tuple[int, int]]
 
 
 class AuditResult(Enum):
-    """Overall outcome of a fixless audit"""
+    """Overall outcome of an audit. Fixed is for standard audits only"""
 
     Accepted = "accepted"
     Rejected = "rejected"
+    Fixed = "fixed"
 
 
 class FeedbackItemType(Enum):
@@ -269,6 +270,30 @@ def build_fixless_audit_payload(
         "feedback_items": [item.as_dict() for item in feedback_items or []],
     }
     optional = {"comments": comments, "metadata": metadata}
+    payload.update({k: v for k, v in optional.items() if v is not None})
+    return payload
+
+
+def build_standard_audit_payload(
+    task_id: str,
+    target_response_url: str,
+    result: AuditResult,
+    fix_response_url: Optional[str] = None,
+    comments: Optional[str] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Builds the request body for `PUT /v1/audits`"""
+    payload: Dict[str, Any] = {
+        "type": "standard",
+        "result": result.value,
+        "task_id": task_id,
+        "target_response_url": target_response_url,
+    }
+    optional = {
+        "fix_response_url": fix_response_url,
+        "comments": comments,
+        "metadata": metadata,
+    }
     payload.update({k: v for k, v in optional.items() if v is not None})
     return payload
 
