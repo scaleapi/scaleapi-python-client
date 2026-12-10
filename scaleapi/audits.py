@@ -1,5 +1,15 @@
 from enum import Enum
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import (
+    Any,
+    Dict,
+    List,
+    Optional,
+    Sequence,
+    Tuple,
+    Type,
+    TypeVar,
+    Union,
+)
 
 SensorId = Union[str, int]
 Frames = Union[int, Tuple[int, int]]
@@ -39,6 +49,32 @@ class Severity(Enum):
     Mild = "mild"
     Standard = "standard"
     Severe = "severe"
+
+
+class FeedbackItemState(Enum):
+    """Review state of a feedback item, set by Scale"""
+
+    Open = "open"
+    Resolved = "resolved"
+    Disputed = "disputed"
+    Escalated = "escalated"
+    Rejected = "rejected"
+    Invalidated = "invalidated"
+
+
+EnumT = TypeVar("EnumT", bound=Enum)
+
+
+def _parse_enum(enum_cls: Type[EnumT], value: Any) -> Union[EnumT, str, None]:
+    # Unknown values stay raw so new server values don't break reads
+    try:
+        return None if value is None else enum_cls(value)
+    except ValueError:
+        return value
+
+
+def _enum_value(value: Union[Enum, str]) -> str:
+    return value.value if isinstance(value, Enum) else value
 
 
 def _frame_range(frames: Frames) -> Dict[str, Any]:
@@ -157,6 +193,14 @@ class Scope:
             missing_annotation_class=missing_annotation_class,
         )
 
+    @classmethod
+    def from_dict(cls, json: Dict[str, Any]) -> "Scope":
+        """Builds a scope from its API representation"""
+        scope = cls.__new__(cls)
+        scope.type = json["type"]
+        scope._json = {k: v for k, v in json.items() if v is not None}
+        return scope
+
     def as_dict(self) -> Dict[str, Any]:
         """Returns the scope as sent to the API"""
         return self._json
@@ -165,11 +209,36 @@ class Scope:
         return f"Scope({self._json})"
 
 
+class GraderOutput:
+    """Scale's grading of a feedback item. A conflicting item is
+    invalid and does not count toward quality scores."""
+
+    def __init__(self, error_weight: float, explanation: str, conflict: bool):
+        self.error_weight = error_weight
+        self.explanation = explanation
+        self.conflict = conflict
+
+    @classmethod
+    def from_dict(cls, json: Dict[str, Any]) -> "GraderOutput":
+        """Builds a grader output from its API representation"""
+        return cls(
+            json.get("error_weight"), json.get("explanation"), json.get("conflict")
+        )
+
+    def __repr__(self):
+        return (
+            f"GraderOutput(error_weight={self.error_weight!r}, "
+            f"explanation={self.explanation!r}, conflict={self.conflict!r})"
+        )
+
+
 class FeedbackItem:
     """A single piece of feedback in a fixless audit.
 
     Build one with the class methods, e.g.
     `FeedbackItem.error(scope, ErrorCategory.Geometry)`.
+    Items read back from an audit also carry the fields Scale sets:
+    `id`, `state`, `updated_at`, `updated_by` and `grader_output`.
     """
 
     def __init__(
@@ -187,6 +256,11 @@ class FeedbackItem:
         self.category = category
         self.severity = severity
         self.metadata = metadata
+        self.id: Optional[str] = None
+        self.state: Union[FeedbackItemState, str, None] = None
+        self.updated_at: Optional[str] = None
+        self.updated_by: Optional[str] = None
+        self.grader_output: Optional[GraderOutput] = None
 
     @classmethod
     def error(
@@ -235,13 +309,32 @@ class FeedbackItem:
         """Flags the scoped part of the response for follow-up"""
         return cls(FeedbackItemType.Flag, scope, description, metadata=metadata)
 
+    @classmethod
+    def from_dict(cls, json: Dict[str, Any]) -> "FeedbackItem":
+        """Builds a feedback item from its API representation"""
+        item = cls(
+            _parse_enum(FeedbackItemType, json["type"]),
+            Scope.from_dict(json["scope"]),
+            description=json.get("description"),
+            category=_parse_enum(ErrorCategory, json.get("category")),
+            severity=_parse_enum(Severity, json.get("severity")),
+            metadata=json.get("metadata"),
+        )
+        item.id = json.get("id")
+        item.state = _parse_enum(FeedbackItemState, json.get("state"))
+        item.updated_at = json.get("updated_at")
+        item.updated_by = json.get("updated_by")
+        if json.get("grader_output") is not None:
+            item.grader_output = GraderOutput.from_dict(json["grader_output"])
+        return item
+
     def as_dict(self) -> Dict[str, Any]:
         """Returns the feedback item as sent to the API"""
-        item = {"type": self.type.value, "scope": self.scope.as_dict()}
+        item = {"type": _enum_value(self.type), "scope": self.scope.as_dict()}
         if self.category is not None:
-            item["category"] = self.category.value
+            item["category"] = _enum_value(self.category)
         if self.severity is not None:
-            item["severity"] = self.severity.value
+            item["severity"] = _enum_value(self.severity)
         if self.description is not None:
             item["description"] = self.description
         if self.metadata is not None:
@@ -299,12 +392,17 @@ def build_standard_audit_payload(
 
 
 class Audit:
-    """Audit class, containing audit information."""
+    """Audit class, containing audit information.
+    `feedback_items` is a list of FeedbackItem; `as_dict()` returns
+    the raw API response."""
 
     def __init__(self, json, client):
         self._client = client
         self._json = json
         self.id = json["id"]
+        self.feedback_items: List[FeedbackItem] = [
+            FeedbackItem.from_dict(item) for item in json.get("feedback_items") or []
+        ]
 
     def __getattr__(self, name):
         if name in self._json:
