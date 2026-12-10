@@ -1,15 +1,5 @@
 from enum import Enum
-from typing import (
-    Any,
-    Dict,
-    List,
-    Optional,
-    Sequence,
-    Tuple,
-    Type,
-    TypeVar,
-    Union,
-)
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Type, TypeVar, Union
 
 SensorId = Union[str, int]
 Frames = Union[int, Tuple[int, int]]
