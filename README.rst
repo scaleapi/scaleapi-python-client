@@ -391,6 +391,18 @@ Retrieve the audits of a task, newest first, or a single audit by its id. Once a
         for score in task_score['result']:
             print(score['name'], score['score'])
 
+A fixless audit's ``feedback_items`` are ``FeedbackItem`` objects, the same type you pass to ``create_fixless_audit``. ``as_dict()`` returns what you would send. Items read back also carry the fields Scale sets: ``id``, ``state`` (a ``FeedbackItemState``), ``updated_at``, ``updated_by`` and ``grader_output``. An item whose ``grader_output.conflict`` is true is invalid and does not count toward quality scores. A value newer than your version of the SDK stays a plain string.
+
+.. code-block :: python
+
+    from scaleapi.audits import FeedbackItemState, FeedbackItemType
+
+    for item in audit.feedback_items:
+        if item.type is FeedbackItemType.Error and item.state is FeedbackItemState.Open:
+            print(item.id, item.scope.as_dict(), item.category, item.severity)
+        if item.grader_output and item.grader_output.conflict:
+            print('Invalid:', item.grader_output.explanation)
+
 For a standard audit, ``task_score`` has ``version`` 1 and ``result`` lists up to three scores: ``standard-annotation-precision``, ``standard-detection-recall`` and ``standard-detection-precision``. Each score is ``1 - numerator / denominator`` (1 when the denominator is 0), where the numerator counts errors and the denominator counts possible errors. ``formula`` names the grader fields the two counts come from. Weighted error counts can exceed the possible-error count, so a score can fall below 0.
 
 .. code-block :: json
