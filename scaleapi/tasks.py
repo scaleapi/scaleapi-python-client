@@ -108,6 +108,13 @@ class Task:
             self.id, target_response_url, accepted, **kwargs
         )
 
+    def create_standard_audit(self, target_response_url: str, result, **kwargs):
+        """Creates a standard audit on this task.
+        See `ScaleClient.create_standard_audit` for arguments."""
+        return self._client.create_standard_audit(
+            self.id, target_response_url, result, **kwargs
+        )
+
     def audits(self):
         """Returns all audits of this task, newest first"""
         return self._client.get_task_audits(self.id)

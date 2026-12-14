@@ -306,6 +306,34 @@ __ https://docs.scale.com/reference/audit-a-task
     task.audit(True)
 
 
+Create a Standard Audit
+^^^^^^^^^^^^^^^^^^^^^^^
+
+A standard audit accepts or rejects a completed task's response, or fixes it by providing a corrected response. It requires a team Admin or Manager API key.
+
+Pass the response you audited as ``target_response_url``: the completed task's ``response['annotations']['url']``. For ``AuditResult.Fixed``, also pass ``fix_response_url``, a URL to the corrected response in the same format as the task's response. Once graded, the audit's ``task_score`` holds the task's quality scores (see below).
+
+.. code-block :: python
+
+    from scaleapi.audits import AuditResult
+
+    task = client.get_task('30553edd0b6a93f8f05f0fee')
+    response_url = task.response['annotations']['url']
+
+    client.create_standard_audit(task.id, response_url, AuditResult.Accepted)
+
+    audit = client.create_standard_audit(
+        task.id,
+        response_url,
+        AuditResult.Fixed,
+        fix_response_url='https://example.com/corrected_annotations.json',
+        comments='Tightened two boxes',
+    )
+
+    # Also available on the Task object
+    task.create_standard_audit(response_url, AuditResult.Rejected, comments='Wrong taxonomy')
+
+
 Create a Fixless Audit
 ^^^^^^^^^^^^^^^^^^^^^^
 

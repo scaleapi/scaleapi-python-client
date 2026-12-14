@@ -16,7 +16,13 @@ from scaleapi.training_tasks import TrainingTask
 
 from ._version import __version__  # noqa: F401
 from .api import Api
-from .audits import Audit, FeedbackItem, build_fixless_audit_payload
+from .audits import (
+    Audit,
+    AuditResult,
+    FeedbackItem,
+    build_fixless_audit_payload,
+    build_standard_audit_payload,
+)
 from .studio import StudioBatch, StudioLabelerAssignment, StudioProjectGroup
 from .tasks import Task, TaskReviewStatus, TaskStatus, TaskType
 from .teams import Teammate, TeammateRole
@@ -173,6 +179,55 @@ class ScaleClient:
             target_response_url,
             accepted,
             feedback_items=feedback_items,
+            comments=comments,
+            metadata=metadata,
+        )
+        return Audit(self.api.put_request("audits", body=payload), self)
+
+    def create_standard_audit(
+        self,
+        task_id: str,
+        target_response_url: str,
+        result: AuditResult,
+        fix_response_url: Optional[str] = None,
+        comments: Optional[str] = None,
+        metadata: Optional[Dict] = None,
+    ) -> Audit:
+        """Creates a standard audit of a completed task's response:
+        accept it, reject it, or fix it by providing a corrected
+        response. Requires a team Admin or Manager API key.
+
+        Args:
+            task_id (str):
+                Task id of a completed task
+            target_response_url (str):
+                The response being audited, i.e. the task's
+                `response["annotations"]["url"]`
+            result (AuditResult):
+                Accepted, Rejected, or Fixed
+            fix_response_url (str):
+                URL of the corrected response, in the same format as the
+                task's response. Required if and only if result is Fixed
+            comments (str):
+                Optional, overall comments on the audit
+            metadata (Dict):
+                Optional, arbitrary metadata stored on the audit
+
+        Raises:
+            ScaleInvalidRequest: the audit is invalid, e.g.
+                fix_response_url is missing for a Fixed result
+            ScaleDuplicateResource: target_response_url is not the
+                task's latest response (the API returns 409)
+            ScaleException: the task is not completed (code 422)
+
+        Returns:
+            Audit
+        """
+        payload = build_standard_audit_payload(
+            task_id,
+            target_response_url,
+            result,
+            fix_response_url=fix_response_url,
             comments=comments,
             metadata=metadata,
         )
